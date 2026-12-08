@@ -1,0 +1,16 @@
+.git
+.env
+.venv
+**/__pycache__
+**/*.pyc
+.DS_Store
+ui/node_modules
+ui/.next
+tests
+PDF
+samples
+exemples
+CortiAI_UI
+UI_LEGORA
+legora-files-2026-10-04
+*.analyse.md

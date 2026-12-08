@@ -1,0 +1,6 @@
+{
+  "enabledMcpjsonServers": [
+    "pv-scoring"
+  ],
+  "enableAllProjectMcpServers": true
+}

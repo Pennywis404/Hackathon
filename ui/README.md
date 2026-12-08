@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Thread — workspace de revue documentaire
 
-## Getting Started
+Interface Next.js pour rechercher dans un corpus, revoir un brouillon de PV et consulter ses sources. La revue live appelle le moteur Python du dépôt, affiche sa progression, puis propose le rapport et le fichier Word corrigé.
 
-First, run the development server:
+## Démarrer
+
+Installez d'abord le [moteur Python](../README.md#installation-du-moteur) et préparez votre corpus. L'interface cherche par défaut son interpréteur dans `../.venv/bin/python`, depuis `ui/`.
+
+Depuis `ui/` :
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Ouvrez [http://localhost:3000](http://localhost:3000) pour la présentation et [http://localhost:3000/app](http://localhost:3000/app) pour le workspace. La page [architecture](http://localhost:3000/architecture) présente les composants du projet.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Les routes Next.js démarrent les scripts Python à la demande ; aucun serveur Python séparé n'est nécessaire pour ces routes. Le processus Next.js doit avoir accès aux variables de configuration Mistral, ou le moteur à son `.env` local. Les clés sont lues côté serveur.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Pour un autre emplacement du moteur, configurez `REVIEW_ROOT` avec le chemin absolu du dépôt et `REVIEW_PYTHON` avec le chemin de son interpréteur Python.
 
-## Learn More
+## Première revue via l’API
 
-To learn more about Next.js, take a look at the following resources:
+Une fois l'interface démarrée, lancez cette requête depuis un terminal où `mon_pv.docx` est accessible :
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+curl --no-buffer -X POST http://localhost:3000/api/review \
+  -F "file=@mon_pv.docx" \
+  -F "exigence=standard" \
+  -F "dossier=mon-dossier"
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+La réponse est un flux SSE : les événements `step` indiquent la progression, `result` contient la revue terminée et `error` signale un échec.
 
-## Deploy on Vercel
+## Parcours et routes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Route | Fonction |
+|---|---|
+| `POST /api/review` | Formulaire `file` (PDF ou Word), `exigence` (`standard` ou `max`) et `dossier` ; lance `scripts/review.py`, renvoie les événements SSE `step`, `result` ou `error` |
+| `POST /api/search` | JSON `{ "q": "votre question" }` ; lance `scripts/search.py` et renvoie les documents retrouvés |
+| `GET /api/download?id=...` | Télécharge le Word corrigé écrit dans `reviews/` |
+| `GET /api/doc?acte=...&piece=...` | Ouvre une pièce source : acte final, version `V1`/`V2` ou mail de son historique |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Les données de démonstration et les résultats d'une revue live sont deux entrées distinctes. La revue live dépend de la base locale et de l'accès Mistral configuré ; les scores affichés sont ceux de la grille du projet, détaillée dans le [README du moteur](../README.md).
+
+## Commandes
+
+```bash
+npm run build
+npm run start
+npm run lint
+```
+
+`build` prépare la version Next.js ; `start` la sert après compilation. Les vérifications du moteur se lancent depuis la racine selon son [guide de test](../README.md#vérification-et-prochaines-évaluations).

@@ -1,60 +1,127 @@
-# RAG « PV d'AG » — prototype
+# Thread — revue de documents avec RAG et sources citées
 
-Un agent lit un PV d'AG (société commerciale), cherche dans la base de documents de l'entreprise les bonnes pratiques pertinentes et produit un rapport d'amélioration avec les sources citées.
+Thread analyse un brouillon de procès-verbal, retrouve les précédents et le contexte du dossier, puis produit une revue : clauses attendues, score selon une grille explicite, corrections proposées et références aux sources. Le projet réunit un moteur Python, une interface Next.js et un serveur MCP.
 
-## Installation
+## Installation du moteur
+
+Depuis la racine du dépôt :
 
 ```bash
-pip install -r requirements.txt
-echo 'MISTRAL_API_KEY=votre_clé' > .env      # lu automatiquement (ou exportez la variable)
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+export MISTRAL_API_KEY="votre_clé"
 ```
 
-Tests (hors-ligne, sans clé) : `pytest` · avec l'API réelle : `pytest -m real_api`.
+Le moteur lit aussi les variables d'un fichier `.env` local, sans remplacer celles déjà exportées dans le shell.
 
-## Utilisation
+## Préparer et indexer un corpus
 
-1. Rangez les PDF de l'entreprise par catégorie :
+Organisez vos documents par catégorie, par exemple :
 
-```
+```text
 docs/
-  modeles_pv/        # modèles et exemples de PV validés
-  guides_internes/   # chartes, guides de rédaction, check-lists
-  juridique/         # statuts, extraits de textes applicables
+  modeles_pv/
+  guides_internes/
+  juridique/
 ```
 
-2. Indexez-les (à relancer à chaque ajout ; les passages déjà indexés ne sont pas dupliqués) :
+Prévisualisez le découpage sans appel API ni écriture :
 
 ```bash
-python ingest.py docs/            # --reset pour repartir de zéro
+.venv/bin/python ingest.py docs/ --dry-run
 ```
 
-3. Analysez un PV :
+Les scans sans texte sont signalés dans cette prévisualisation ; l'OCR intervient lors de l'ingestion réelle.
 
 ```bash
-python analyze.py mon_pv.pdf -o rapport.md
-python analyze.py mon_pv.pdf --categorie modeles_pv   # recherche restreinte
+.venv/bin/python ingest.py docs/
+.venv/bin/python ingest.py docs/ --skip-annexes
 ```
 
-## Fonctionnement
+La réingestion remplace l'ancienne version d'un fichier pour le même dossier. `--reset` repart d'une base vide. Pour indexer le contexte d'un dossier particulier :
 
-| Étape | Fichier | Détail |
+```bash
+.venv/bin/python ingest.py /chemin/vers/le-dossier --dossier mon-dossier
+```
+
+## Analyser et corriger un brouillon
+
+Rapport Markdown avec sources :
+
+```bash
+.venv/bin/python analyze.py mon_pv.pdf -o rapport.md
+.venv/bin/python analyze.py mon_pv.docx --categorie modeles_pv
+```
+
+Contexte structuré pour une application ou un agent :
+
+```bash
+.venv/bin/python pipeline.py mon_pv.pdf --exigence standard --dossier mon-dossier
+```
+
+Revue complète avec qualification, cas similaires, feedback et fichier Word corrigé :
+
+```bash
+.venv/bin/python scripts/review.py mon_pv.docx --exigence standard --dossier mon-dossier --id revue001
+```
+
+Cette dernière commande écrit `reviews/revue001.docx` et renvoie un résultat JSON. Les étapes de progression sont écrites sur stderr pour l'interface web. Les traitements d'analyse, d'indexation et d'OCR utilisent l'API Mistral.
+
+## Modèles et réglages
+
+Les valeurs ci-dessous sont les identifiants configurés dans [config.py](config.py). L'accès dépend du compte Mistral ; utilisez les variables d'environnement pour choisir les modèles accessibles à votre compte.
+
+| Variable | Valeur par défaut | Usage |
 |---|---|---|
-| Ingestion | `ingest.py` | Extraction PDF page par page, découpage en passages de ~1000 caractères avec chevauchement, embeddings `mistral-embed`, stockage dans ChromaDB avec source, page et catégorie |
-| Décomposition du PV | `analyze.py` | Le LLM découpe le PV en sections (quorum, résolutions, votes, signatures…) et génère pour chacune des questions à poser à la base |
-| Recherche | `analyze.py` | Plusieurs requêtes par section, fusion et dédoublonnage, seuil de distance pour écarter le hors-sujet |
-| Recommandations | `analyze.py` | Le LLM ne s'appuie que sur les passages retrouvés, cite ses sources et signale quand la base ne couvre pas la section |
-| Rapport | `analyze.py` | Markdown : synthèse, tableau de statuts, recommandations par section avec fichier et page |
+| `CHAT_MODEL` | `ministral-14b-latest` | Analyse, qualification et rédaction |
+| `EMBED_MODEL` | `mistral-embed` | Indexation et recherche vectorielle |
+| `OCR_MODEL` | `mistral-ocr-latest` | PDF sans couche texte |
 
-Les modèles et paramètres se règlent par variables d'environnement (voir `config.py`) : `CHAT_MODEL`, `EMBED_MODEL`, `CHUNK_SIZE`, `TOP_K_PER_SECTION`, `MAX_DISTANCE`.
+Le découpage et la recherche se règlent avec `UNIT_MIN_CHARS`, `UNIT_MAX_CHARS`, `PARENT_MAX_CHARS`, `CHUNK_OVERLAP`, `TOP_K_PER_QUERY`, `TOP_K_PER_SECTION` et `MAX_DISTANCE`. `RAG_DB_PATH` choisit le répertoire ChromaDB.
 
-## Test sans clé API
+## Fonctionnalités
 
-`FAKE_EMBEDDINGS=1 python ingest.py docs/` valide l'ingestion et la recherche avec des embeddings factices (qualité de recherche non représentative). L'analyse complète nécessite l'API Mistral.
+| Étape | Implémentation |
+|---|---|
+| Lecture | PDF texte et Word ; Mistral OCR avec cache pour les PDF sans couche texte |
+| Ingestion | PDF, mails `.eml`, notes et transcriptions `.txt`/`.md` ; métadonnées de source, catégorie et dossier |
+| Découpage | Unités juridiques, articles, décisions et tableaux ; petits passages dans ChromaDB, unités parentes dans SQLite |
+| Recherche | Requêtes multiples, fusion des résultats et filtre de distance ; recherche de cas similaires et de leur historique |
+| Revue | Qualification du document, vérification des clauses, score et corrections appuyées sur les précédents |
+| Sorties | Rapport Markdown, contexte JSON et document Word corrigé selon le point d'entrée |
+| Interfaces | CLI Python, [workspace web](ui/README.md) et outils MCP |
 
-## Limites connues et pistes d'amélioration
+Les scores expriment la couverture de la grille du projet. Ils servent à comparer les brouillons et guider la revue ; leur qualité dépend du corpus et de la détection des clauses.
 
-- **PDF scannés** : ignorés pour l'instant (signalés à l'ingestion). Ajouter une étape d'OCR si le corpus en contient.
-- **Qualité du retrieval** : à mesurer sur 20 à 30 questions réelles avec la réponse attendue. Pistes si insuffisant : recherche hybride (BM25 + vecteurs), reranking, découpage par titres plutôt que par taille.
-- **Versions de documents** : si l'entreprise a plusieurs versions d'un même guide, ajouter une métadonnée de date et filtrer sur la plus récente.
-- **Sécurité** : les PV et documents transitent par l'API Mistral. Vérifiez la politique de confidentialité de l'entreprise avant d'indexer des documents sensibles.
-- **Valeur juridique** : le rapport applique les pratiques de l'entreprise ; il ne remplace pas la validation du service juridique.
+## Interface web et MCP
+
+Le [guide du workspace](ui/README.md) explique comment lancer l'interface, connecter le moteur Python et utiliser les routes de recherche et de revue.
+
+Le serveur MCP propose `scorer_pv`, `scorer_pv_document` et `grille` :
+
+```bash
+.venv/bin/python mcp_server.py
+# Ou HTTP local, sur http://127.0.0.1:8000/mcp :
+.venv/bin/python mcp_server.py --http --port 8000
+```
+
+[retrieval.py](retrieval.py) fournit également `TOOL_SPEC` et `call_tool` pour exposer la recherche `search_best_practices` à un modèle utilisant le function calling.
+
+## Vérification et prochaines évaluations
+
+Les tests couvrent notamment l'ingestion, la recherche, les sources, l'analyse et le scoring avec des bases temporaires, des PDF synthétiques et des appels simulés. Les tests `real_api` sont exclus par défaut dans [pytest.ini](pytest.ini).
+
+```bash
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest
+# Vérification avec l'API Mistral :
+.venv/bin/python -m pytest -m real_api
+```
+
+La prochaine évaluation du retrieval consiste à constituer 20 à 30 questions du corpus avec réponses et sources attendues, puis comparer découpage, embeddings, recherche hybride et reranking. Les mises en page inhabituelles et la détection des différentes familles d'actes font partie de cette validation.
+
+## Données et périmètre
+
+Les documents et passages utilisés par l'analyse sont transmis à Mistral ; le corpus et ses annexes sont à sélectionner selon les règles de confidentialité du projet. `--skip-annexes` permet d'exclure les annexes de l'indexation. La revue fournit une aide à la rédaction et reste soumise à validation juridique.
+
+Le dossier [V1/](V1/) conserve une version antérieure du RAG. Les instructions ci-dessus décrivent le moteur actuel à la racine.

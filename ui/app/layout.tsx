@@ -6,9 +6,16 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 const sans = Instrument_Sans({ variable: "--font-instrument", subsets: ["latin"], weight: ["400", "500", "600"] });
 const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
+const TITLE = "thread — Onboard your junior with what matters for you";
+const DESCRIPTION = "Thread onboards the next generation of juniors with the firm's own standards: precedents, partner reviews and deal context turned into sourced, explained feedback.";
+
 export const metadata: Metadata = {
-  title: "thread — Onboard your junior with what matters for you",
-  description: "Thread onboards the next generation of juniors with the firm's own standards: precedents, partner reviews and deal context turned into sourced, explained feedback.",
+  metadataBase: new URL("https://thread.zheach.com"),
+  title: TITLE,
+  description: DESCRIPTION,
+  // og:image et twitter:image viennent de app/opengraph-image.tsx
+  openGraph: { title: TITLE, description: DESCRIPTION, url: "/", siteName: "thread", type: "website" },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

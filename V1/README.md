@@ -1,3 +1,5 @@
+> **Version historique.** Ce dossier conserve la première version du RAG. Pour le moteur actuel, son installation et ses fonctionnalités, voir le [README principal](../README.md).
+
 # RAG « PV d'AG » — prototype
 
 Un agent lit un PV d'AG (société commerciale), cherche dans la base de documents de l'entreprise les bonnes pratiques pertinentes et produit un rapport d'amélioration avec les sources citées.
